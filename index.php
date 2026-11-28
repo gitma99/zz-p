@@ -2892,8 +2892,12 @@ try {
             if ($response !== false && $http_code === 200) {
                 $sql->query("DELETE from `sends`");
             } else {
-                Logger::warning('broadcast_send_failed', array('http_code' => $http_code, 'curl' => $curl_error));
-                sendMessage($from_id, "❌ ارسال با خطا مواجه شد ، لطفا مجدد تلاش کنید", $start_key);
+                Logger::warning('broadcast_send_failed', array(
+                    'url' => $url,
+                    'http_code' => $http_code,
+                    'curl' => $curl_error,
+                    'response' => is_string($response) ? substr($response, 0, 5000) : gettype($response),
+                ));
             }
             exit(0);
         }
