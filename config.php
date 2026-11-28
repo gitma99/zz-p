@@ -28,6 +28,7 @@ require_once __DIR__ . "/App/Utils/handlers/FileHandler.php";
 require_once __DIR__ . "/App/Utils/handlers/StderrHandler.php";
 require_once __DIR__ . "/App/Utils/handlers/TelegramHandler.php";
 require_once __DIR__ . "/App/apis/telegram-api/api/send_file.php";
+require_once __DIR__ . "/App/Utils/tunnel_tools.php";
 require_once __DIR__ . "/App/apis/telegram-api/api/edit_message_reply_markup.php";
 require_once __DIR__ . "/App/apis/telegram-api/api/get_chat_member.php";
 $__loggerCfg = LoggerConfig::fromArray($config['logging'] ?? []);
