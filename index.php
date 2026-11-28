@@ -1286,6 +1286,7 @@ try {
                     [
                         'inline_keyboard' => [
                             [['text' => 'دریافت QrCode', 'callback_data' => 'getQrCode-' . $code_base . '-marzban']],
+                            [['text' => 'دریافت تونل', 'callback_data' => 'getTunnel-' . $code_base . '-marzban']],
                             [['text' => '🔙 بازگشت', 'callback_data' => $call]]
                         ]
                     ]
@@ -1326,6 +1327,47 @@ try {
             } else {
                 $sql->query("DELETE FROM `orders` WHERE `code` = '$code' AND `from_id` = '$from_id'");
                 alert($texts['not_found_service']);
+            }
+        }
+    } elseif (strpos($data, 'getTunnel-') === 0) {
+        alert($texts['wait']);
+        $parts = explode('-', $data);
+        $code_base = isset($parts[1]) ? $parts[1] : '';
+        $type = isset($parts[2]) ? $parts[2] : '';
+        // Scope the order to the clicking Telegram user: never accept a foreign service code.
+        $getService = $sql->query("SELECT * FROM `orders` WHERE `code` = '" . $sql->real_escape_string($code_base) . "' AND `from_id` = '" . $sql->real_escape_string($from_id) . "'")->fetch_assoc();
+        if (!$getService || $type !== 'marzban' || $getService['type'] !== 'marzban') {
+            alert('❌ سرویس معتبر نیست یا متعلق به شما نیست.', true);
+        } else {
+            $panel = $sql->query("SELECT * FROM `panels` WHERE `name` = '" . $sql->real_escape_string($getService['location']) . "'")->fetch_assoc();
+            if (!$panel || $panel['type'] !== 'marzban') {
+                alert('❌ پنل مرزبان پیدا نشد.', true);
+            } else {
+                try {
+                    $service_username = $code_base . '_' . $from_id;
+                    $token = loginPanel($panel['login_link'], $panel['username'], $panel['password'])['access_token'];
+                    if (!$token) throw new RuntimeException('ورود به پنل مرزبان ناموفق بود.');
+                    $getUserInfoRes = getUserInfo($service_username, $token, $panel['login_link']);
+                    $getUser = isset($getUserInfoRes[2]) ? $getUserInfoRes[2] : false;
+                    if (!$getUser || empty($getUser['subscription_url'])) throw new RuntimeException('Subscription این سرویس در مرزبان پیدا نشد.');
+                    $subscribe = (strpos($getUser['subscription_url'], 'http') !== false)
+                        ? $getUser['subscription_url'] : rtrim($panel['login_link'], '/') . '/' . ltrim($getUser['subscription_url'], '/');
+                    $tunnelConfigs = zz_tunnel_generate($subscribe);
+                    $json = json_encode($tunnelConfigs, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    if ($json === false) throw new RuntimeException('ساخت فایل JSON ناموفق بود.');
+                    $tmp = tempnam(sys_get_temp_dir(), 'zz_tunnel_');
+                    if ($tmp === false) throw new RuntimeException('ساخت فایل موقت ناموفق بود.');
+                    file_put_contents($tmp, $json);
+                    try {
+                        sendFile($from_id, $tmp, 'tunnel-' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $code_base) . '.json', 'application/json',
+                            API_KEY, 'فایل تونل آماده شد (' . count($tunnelConfigs) . ' کانفیگ).');
+                    } finally {
+                        @unlink($tmp);
+                    }
+                } catch (Throwable $e) {
+                    Logger::warning('Tunnel generation failed', array('user_id' => $from_id, 'service_code' => $code_base, 'reason' => $e->getMessage()));
+                    alert('❌ ' . $e->getMessage(), true);
+                }
             }
         }
     } elseif (strpos($data, 'getQrCode') !== false) {
